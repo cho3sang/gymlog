@@ -4,7 +4,11 @@ import { startWorkout } from "@/actions/workout";
 import FormSubmitButton from "@/components/FormSubmitButton";
 import PageHeader from "@/components/PageHeader";
 import { getCurrentViewer } from "@/lib/current-user";
-import { getActiveSession, getActiveWorkout, listAllExercises } from "@/lib/queries";
+import {
+  getActiveSession,
+  getActiveWorkout,
+  listAllExercises,
+} from "@/lib/queries";
 import { getRequestTimeZone } from "@/lib/request-time-zone";
 import { formatTime } from "@/lib/time";
 import ActiveWorkout from "./ActiveWorkout";
@@ -18,7 +22,7 @@ export default async function LogPage() {
 
   if (!session) {
     return (
-      <main className="space-y-3">
+      <main className="max-w-md space-y-3">
         <PageHeader title="Log" subtitle="No workout in progress." />
         <form action={startWorkout}>
           <FormSubmitButton

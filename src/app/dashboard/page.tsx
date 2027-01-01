@@ -27,7 +27,7 @@ export default async function DashboardPage() {
     <main className="space-y-4">
       <header className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-5xl leading-none">
+          <h1 className="font-display text-5xl leading-none lg:text-6xl">
             {activeSession ? "Keep going" : "Ready to train?"}
           </h1>
           <p className="mt-1 text-sm text-muted">
@@ -50,71 +50,84 @@ export default async function DashboardPage() {
         )}
       </header>
 
-      {activeSession ? (
-        <Link href="/log" className="btn-primary w-full flex-col py-4 text-base">
-          Continue {activeSession.name ?? "workout"}
-          <span className="text-xs font-medium">
-            Started at {formatTime(activeSession.date, timeZone)} ·{" "}
-            {activeSession._count.sets} sets logged
-          </span>
-        </Link>
-      ) : (
-        <form action={startWorkout}>
-          <FormSubmitButton
-            label="Start empty workout"
-            pendingLabel="Starting…"
-            className="btn-primary w-full py-4 text-base"
-          />
-        </form>
-      )}
-
-      <div className="grid grid-cols-3 gap-2">
-        <StatCard label="This week" value={thisWeek.workouts} detail="workouts" />
-        <StatCard
-          label="Volume"
-          value={formatVolume(thisWeek.volume)}
-          detail="this week"
-        />
-        <StatCard
-          label="Last"
-          value={lastFinished?.name ?? (lastFinished ? "Workout" : "None")}
-          detail={
-            lastFinished
-              ? formatDaysAgo(lastFinished.date, new Date(), timeZone)
-              : "log one to start"
-          }
-        />
-      </div>
-
-      <WeeklyActivity
-        weeks={weeks.map((week) => ({
-          label: formatDate(week.start, timeZone),
-          workouts: week.workouts,
-        }))}
-      />
-
-      <section className="card p-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="eyebrow">Start a plan</h2>
-          <Link href="/plans" className="text-sm text-brand">
-            All plans
-          </Link>
-        </div>
-        <ul className="mt-2 divide-y divide-line">
-          {BUILT_IN_PLANS.slice(0, 3).map((plan) => (
-            <li
-              key={plan.slug}
-              className="flex items-center justify-between gap-4 py-3 last:pb-0"
+      <div className="space-y-4 lg:grid lg:grid-cols-[3fr_2fr] lg:items-start lg:gap-4 lg:space-y-0">
+        <div className="space-y-4">
+          {activeSession ? (
+            <Link
+              href="/log"
+              className="btn-primary w-full flex-col py-4 text-base"
             >
-              <div>
-                <h3 className="font-display text-2xl leading-none">{plan.name}</h3>
-                <p className="mt-1 text-xs text-muted">{plan.description}</p>
-              </div>
-              <StartPlanForm slug={plan.slug} className="btn-secondary" />
-            </li>
-          ))}
-        </ul>
-      </section>
+              Continue {activeSession.name ?? "workout"}
+              <span className="text-xs font-medium">
+                Started at {formatTime(activeSession.date, timeZone)} ·{" "}
+                {activeSession._count.sets} sets logged
+              </span>
+            </Link>
+          ) : (
+            <form action={startWorkout}>
+              <FormSubmitButton
+                label="Start empty workout"
+                pendingLabel="Starting…"
+                className="btn-primary w-full py-4 text-base"
+              />
+            </form>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <StatCard
+              label="This week"
+              value={thisWeek.workouts}
+              detail="workouts"
+            />
+            <StatCard
+              label="Volume"
+              value={formatVolume(thisWeek.volume)}
+              detail="this week"
+            />
+            <StatCard
+              label="Last"
+              value={lastFinished?.name ?? (lastFinished ? "Workout" : "None")}
+              detail={
+                lastFinished
+                  ? formatDaysAgo(lastFinished.date, new Date(), timeZone)
+                  : "log one to start"
+              }
+            />
+          </div>
+
+          <WeeklyActivity
+            weeks={weeks.map((week) => ({
+              label: formatDate(week.start, timeZone),
+              workouts: week.workouts,
+            }))}
+          />
+        </div>
+
+        <section className="card p-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="eyebrow">Start a plan</h2>
+            <Link href="/plans" className="text-sm text-brand">
+              All plans
+            </Link>
+          </div>
+          <ul className="mt-2 divide-y divide-line">
+            {BUILT_IN_PLANS.map((plan, index) => (
+              <li
+                key={plan.slug}
+                className={`${index > 2 ? "hidden lg:flex" : "flex"} items-center justify-between gap-4 py-3 last:pb-0`}
+              >
+                <div>
+                  <h3 className="font-display text-2xl leading-none">
+                    {plan.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-muted">{plan.description}</p>
+                </div>
+                <StartPlanForm slug={plan.slug} className="btn-secondary" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
       {viewer.isGuest && (
         <p className="text-center text-sm text-muted">

@@ -34,7 +34,7 @@ export default async function HistoryPage() {
           </Link>
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3">
           {sessions.map((session) => (
             <li key={session.id}>
               <Link
@@ -51,7 +51,9 @@ export default async function HistoryPage() {
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-sm">{formatVolume(totalVolume(session.sets))}</p>
+                  <p className="text-sm">
+                    {formatVolume(totalVolume(session.sets))}
+                  </p>
                   <p className="mt-1 text-xs text-muted">
                     {session._count.exercises} exercises · {session.sets.length}{" "}
                     sets

@@ -12,7 +12,7 @@ export default async function GuestUpgradePage() {
   if (!viewer.isGuest) redirect("/dashboard");
 
   return (
-    <main className="space-y-4">
+    <main className="space-y-4 max-w-md">
       <PageHeader
         title="Save your data"
         subtitle="Turn this guest session into an account. Your workouts, plans, and custom exercises come with you."

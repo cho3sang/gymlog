@@ -19,7 +19,9 @@ export default function ProgressClient({
 }) {
   const [selectedId, setSelectedId] = useState(exercises[0].id);
   const [data, setData] = useState<ProgressSummary | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -53,7 +55,7 @@ export default function ProgressClient({
         id="exercise"
         value={selectedId}
         onChange={(event) => setSelectedId(event.target.value)}
-        className="field"
+        className="field lg:max-w-sm"
       >
         {exercises.map((exercise) => (
           <option key={exercise.id} value={exercise.id}>
@@ -75,52 +77,60 @@ export default function ProgressClient({
       )}
 
       {status === "loading" && !data && (
-        <div className="card h-64 animate-pulse" role="status" aria-label="Loading" />
+        <div
+          className="card h-64 animate-pulse"
+          role="status"
+          aria-label="Loading"
+        />
       )}
 
       {status !== "error" && data && (
         <div
-          className={`space-y-3 ${status === "loading" ? "opacity-50" : ""}`}
+          className={`space-y-3 lg:grid lg:grid-cols-[3fr_2fr] lg:items-start lg:gap-3 lg:space-y-0 ${status === "loading" ? "opacity-50" : ""}`}
           aria-busy={status === "loading"}
         >
-          <TrendChart
-            key={selectedId}
-            title={
-              loaded
-                ? "Estimated 1RM, best set per workout"
-                : "Most reps in a set, per workout"
-            }
-            unit={loaded ? "kg" : " reps"}
-            points={data.trend}
-          />
-
-          <div className="grid grid-cols-3 gap-2">
-            <StatCard
-              label="Best set"
-              value={
+          <div className="space-y-3">
+            <TrendChart
+              key={selectedId}
+              title={
                 loaded
-                  ? `${data.bestSet?.weight ?? 0}kg`
-                  : `${data.bestSet?.reps ?? 0} reps`
+                  ? "Estimated 1RM, best set per workout"
+                  : "Most reps in a set, per workout"
               }
-              detail={loaded ? `× ${data.bestSet?.reps} reps` : "bodyweight"}
+              unit={loaded ? "kg" : " reps"}
+              points={data.trend}
             />
-            {loaded && (
-              <>
-                <StatCard
-                  accent
-                  label="Best 1RM"
-                  value={`${data.bestE1RM?.e1rm.toFixed(1)}kg`}
-                  detail={describe(data.bestE1RM)}
-                />
-                <StatCard
-                  label="30 days"
-                  value={
-                    data.bestE1RM30 ? `${data.bestE1RM30.e1rm.toFixed(1)}kg` : "None"
-                  }
-                  detail={describe(data.bestE1RM30)}
-                />
-              </>
-            )}
+
+            <div className="grid grid-cols-3 gap-2">
+              <StatCard
+                label="Best set"
+                value={
+                  loaded
+                    ? `${data.bestSet?.weight ?? 0}kg`
+                    : `${data.bestSet?.reps ?? 0} reps`
+                }
+                detail={loaded ? `× ${data.bestSet?.reps} reps` : "bodyweight"}
+              />
+              {loaded && (
+                <>
+                  <StatCard
+                    accent
+                    label="Best 1RM"
+                    value={`${data.bestE1RM?.e1rm.toFixed(1)}kg`}
+                    detail={describe(data.bestE1RM)}
+                  />
+                  <StatCard
+                    label="30 days"
+                    value={
+                      data.bestE1RM30
+                        ? `${data.bestE1RM30.e1rm.toFixed(1)}kg`
+                        : "None"
+                    }
+                    detail={describe(data.bestE1RM30)}
+                  />
+                </>
+              )}
+            </div>
           </div>
 
           <section className="card p-4">
@@ -148,7 +158,9 @@ export default function ProgressClient({
                       <td className="py-2 text-right">{set.weight}</td>
                       <td className="py-2 text-right">{set.reps}</td>
                       {loaded && (
-                        <td className="py-2 text-right">{set.e1rm.toFixed(1)}</td>
+                        <td className="py-2 text-right">
+                          {set.e1rm.toFixed(1)}
+                        </td>
                       )}
                     </tr>
                   ))}

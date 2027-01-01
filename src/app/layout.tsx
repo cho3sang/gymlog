@@ -5,7 +5,7 @@ import "@fontsource/dm-sans/latin-500.css";
 import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/dm-mono/latin-400.css";
 import "./globals.css";
-import BottomNav from "@/components/BottomNav";
+import MainNav from "@/components/MainNav";
 import TimeZoneSync from "@/components/TimeZoneSync";
 
 export const metadata: Metadata = {
@@ -20,15 +20,21 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en">
       <body className="min-h-screen bg-black font-sans text-white antialiased">
         <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.08),transparent_55%)]" />
-        <div className="relative mx-auto min-h-screen max-w-md px-4 pb-28 pt-8">
-          {children}
+        <MainNav />
+        <div className="relative min-h-screen has-[[data-landing]]:lg:pl-0 lg:pl-56">
+          <div className="mx-auto max-w-md px-4 pb-28 pt-8 sm:max-w-2xl lg:max-w-6xl lg:px-10 lg:pb-16 lg:pt-12">
+            {children}
+          </div>
         </div>
-        <BottomNav />
         <TimeZoneSync />
       </body>
     </html>

@@ -46,7 +46,8 @@ const NAV_ITEMS = [
   },
 ];
 
-export default function BottomNav() {
+/** A tab bar on phones and tablets, a sidebar on desktop. */
+export default function MainNav() {
   const pathname = usePathname();
 
   if (pathname === "/") {
@@ -56,9 +57,15 @@ export default function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-[#0d0d0d] pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-[#0d0d0d] pb-[env(safe-area-inset-bottom)] lg:inset-y-0 lg:right-auto lg:w-56 lg:border-r lg:border-t-0 lg:px-3 lg:py-10"
     >
-      <div className="mx-auto flex h-16 max-w-md items-center justify-around">
+      <Link
+        href="/dashboard"
+        className="mb-8 hidden px-3 font-display text-4xl leading-none lg:block"
+      >
+        GymLog
+      </Link>
+      <div className="mx-auto flex h-16 max-w-md items-center justify-around lg:h-auto lg:flex-col lg:items-stretch lg:gap-1">
         {NAV_ITEMS.map(({ href, label, icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
 
@@ -67,8 +74,10 @@ export default function BottomNav() {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center gap-1 rounded-lg px-3 py-2 ${
-                active ? "text-brand" : "text-muted hover:text-white"
+              className={`flex flex-col items-center gap-1 rounded-lg px-3 py-2 lg:flex-row lg:gap-3 lg:rounded-xl lg:py-3 ${
+                active
+                  ? "text-brand lg:bg-raised"
+                  : "text-muted hover:text-white"
               }`}
             >
               <svg
@@ -84,7 +93,7 @@ export default function BottomNav() {
               >
                 {icon}
               </svg>
-              <span className="text-[10px] font-medium uppercase tracking-wider">
+              <span className="text-[10px] font-medium uppercase tracking-wider lg:text-sm lg:normal-case lg:tracking-normal">
                 {label}
               </span>
             </Link>

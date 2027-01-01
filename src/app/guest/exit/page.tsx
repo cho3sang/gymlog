@@ -13,7 +13,7 @@ export default async function GuestExitPage() {
   if (!viewer.isGuest) redirect("/dashboard");
 
   return (
-    <main className="space-y-3">
+    <main className="space-y-3 max-w-md">
       <PageHeader
         title="Sign out?"
         subtitle="Signing out deletes this guest session, including its workouts, plans, and custom exercises."

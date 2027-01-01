@@ -21,7 +21,7 @@ export default async function StartPlanPage({
   const { exercises, sets } = active._count;
 
   return (
-    <main className="space-y-3">
+    <main className="max-w-md space-y-3">
       <PageHeader
         title="Workout in progress"
         subtitle={`${active.name ?? "Your workout"} is still open with ${exercises} exercise${

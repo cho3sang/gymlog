@@ -18,13 +18,15 @@ export default function WeeklyActivity({
             className="flex flex-1 flex-col items-center"
             aria-label={`Week of ${week.label}: ${week.workouts} workouts`}
           >
-            <div className="flex h-20 w-full flex-col items-center justify-end">
+            <div className="flex h-20 w-full lg:h-40 flex-col items-center justify-end">
               <span className="mb-1 text-xs text-white">{week.workouts}</span>
               <span
-                className={`w-full max-w-6 rounded-t ${
+                className={`w-full max-w-6 rounded-t lg:max-w-10 ${
                   index === weeks.length - 1 ? "bg-brand" : "bg-[#6f8a14]"
                 }`}
-                style={{ height: `${Math.max(2, (week.workouts / max) * 56)}px` }}
+                style={{
+                  height: `${Math.max(3, (week.workouts / max) * 75)}%`,
+                }}
               />
             </div>
             <span className="mt-2 whitespace-nowrap text-[10px] text-muted">

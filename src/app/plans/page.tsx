@@ -33,12 +33,14 @@ export default async function PlansPage({
       <PageHeader title="Plans" subtitle="Start a routine or build your own." />
 
       {customPlans.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="eyebrow">Your plans</h2>
+        <section className="grid gap-2 sm:grid-cols-2 lg:gap-3">
+          <h2 className="eyebrow sm:col-span-2">Your plans</h2>
           {customPlans.map((plan) => (
             <article key={plan.id} className="card p-4">
               <div className="flex items-center justify-between gap-4">
-                <h3 className="font-display text-3xl leading-none">{plan.name}</h3>
+                <h3 className="font-display text-3xl leading-none">
+                  {plan.name}
+                </h3>
                 <StartPlanForm planId={plan.id} />
               </div>
               <p className="mt-2 text-sm text-muted">
@@ -57,12 +59,16 @@ export default async function PlansPage({
         </section>
       )}
 
-      <section className="space-y-2">
-        <h2 className="eyebrow">Built-in routines</h2>
+      <section className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 lg:gap-3">
+        <h2 className="eyebrow sm:col-span-2 lg:col-span-3">
+          Built-in routines
+        </h2>
         {BUILT_IN_PLANS.map((plan) => (
           <article key={plan.slug} className="card p-4">
             <div className="flex items-center justify-between gap-4">
-              <h3 className="font-display text-3xl leading-none">{plan.name}</h3>
+              <h3 className="font-display text-3xl leading-none">
+                {plan.name}
+              </h3>
               <StartPlanForm slug={plan.slug} />
             </div>
             <p className="mt-2 text-sm text-muted">
@@ -123,7 +129,11 @@ export default async function PlansPage({
             </fieldset>
           ))}
 
-          <FormSubmitButton label="Save plan" pendingLabel="Saving…" />
+          <FormSubmitButton
+            label="Save plan"
+            pendingLabel="Saving…"
+            className="btn-primary w-full sm:w-auto sm:px-10"
+          />
         </form>
       </section>
     </main>
