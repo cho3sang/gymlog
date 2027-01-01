@@ -13,11 +13,16 @@ A workout tracker built for the gym floor: log a set in a couple of taps, see wh
   <img src="./public/screenshots/history.png" alt="List of completed workouts" width="190" />
 </p>
 
+<p align="center">
+  <img src="./public/screenshots/desktop.png" alt="Progress page on desktop, with a sidebar, strength chart, and recent sets" width="780" />
+</p>
+
 ## Features
 
 - **Last time, next to this time.** Each exercise shows the sets from your previous workout. Leave the fields blank to repeat them.
 - **PR detection.** A set that beats your best estimated one-rep max is flagged as you log it.
 - **Progress charts.** Estimated 1RM per workout, or reps for bodyweight movements.
+- **Phone and desktop.** A tab bar and single column on phones, a sidebar and multi-column layout on larger screens. It can be added to a home screen.
 - **Plans.** Push, pull, legs, upper, and lower are built in, and you can build your own.
 - **Guest mode.** Use everything without an account, then convert the session into one and keep the data.
 
@@ -34,6 +39,8 @@ Next.js 15 (App Router, server actions), React 19, TypeScript in strict mode, Po
 **No silent merges.** Starting a plan with a workout already open asks whether to return to it, add to it, or replace it.
 
 **Previous performance in two queries.** Finding the last workout for every exercise on screen would be one query each. [`getPreviousPerformance`](src/lib/queries.ts) uses Postgres `DISTINCT ON` with a window function, so the count stays at two however long the workout is.
+
+**Layouts that are checked.** Browser tests open every screen at phone, tablet, and desktop sizes and fail if anything scrolls sideways.
 
 **Authorization.** Server actions are public endpoints, so each one checks that the record belongs to the signed-in user. Read-only queries live in a `server-only` module and are not exposed as actions.
 
