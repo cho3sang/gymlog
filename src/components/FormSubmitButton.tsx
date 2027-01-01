@@ -1,23 +1,20 @@
 "use client";
 
-import type { CSSProperties } from "react";
 import { useFormStatus } from "react-dom";
 
 export default function FormSubmitButton({
   label,
   pendingLabel,
-  className,
-  style,
+  className = "btn-primary w-full",
 }: {
   label: string;
   pendingLabel: string;
-  className: string;
-  style?: CSSProperties;
+  className?: string;
 }) {
   const { pending } = useFormStatus();
 
   return (
-    <button type="submit" className={className} style={style} disabled={pending}>
+    <button type="submit" className={className} disabled={pending}>
       {pending ? pendingLabel : label}
     </button>
   );

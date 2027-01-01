@@ -1,69 +1,43 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import AuthPanel from "@/components/AuthPanel";
 import { getCurrentViewer } from "@/lib/current-user";
 
-export default async function LandingPage() {
-  const viewer = await getCurrentViewer();
+const FEATURES = [
+  ["Log", "Your last numbers sit next to every set you log"],
+  ["Plan", "Push, pull, legs, or routines you build"],
+  ["Track", "PRs and estimated 1RM, charted over time"],
+];
 
-  if (viewer) {
+export default async function LandingPage() {
+  if (await getCurrentViewer()) {
     redirect("/dashboard");
   }
 
   return (
-    <main className="min-h-screen flex flex-col justify-center py-8 space-y-6">
-      <section className="space-y-4">
-        <p className="text-xs uppercase tracking-[0.32em] text-[#666]">
-          Mobile-First Workout Tracker
-        </p>
-        <h1
-          className="text-6xl leading-none text-white"
-          style={{ fontFamily: "'Bebas Neue', sans-serif" }}
-        >
-          GymLog
-        </h1>
-        <p className="text-sm text-[#8a8a8a] max-w-sm">
-          Log workouts, reuse plans, track progress, and keep your sessions tied
-          to a real account or a quick guest session.
+    <main className="space-y-6 py-4">
+      <section className="space-y-3">
+        <h1 className="font-display text-7xl leading-none">GymLog</h1>
+        <p className="max-w-sm text-base text-[#c4c4c4]">
+          A workout tracker built for the gym floor. Log sets fast, beat what
+          you lifted last time, and see your strength trend.
         </p>
       </section>
 
-      <section
-        className="rounded-[32px] border p-5 space-y-4"
-        style={{
-          background:
-            "radial-gradient(circle at top left, rgba(200,255,0,0.12), transparent 45%), #111111",
-          borderColor: "#1f1f1f",
-        }}
-      >
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-2xl border p-3" style={{ borderColor: "#242424" }}>
-            <p className="text-2xl text-white" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-              Log
-            </p>
-            <p className="text-[11px] text-[#777] mt-1">
-              Sets, reps, notes, and custom exercises
-            </p>
+      <dl className="card divide-y divide-line px-4">
+        {FEATURES.map(([name, text]) => (
+          <div key={name} className="flex items-baseline gap-4 py-3">
+            <dt className="w-12 shrink-0 font-display text-2xl text-brand">
+              {name}
+            </dt>
+            <dd className="text-sm text-[#c4c4c4]">{text}</dd>
           </div>
-          <div className="rounded-2xl border p-3" style={{ borderColor: "#242424" }}>
-            <p className="text-2xl text-white" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-              Plan
-            </p>
-            <p className="text-[11px] text-[#777] mt-1">
-              Push, Pull, Legs, Upper, Lower, or custom
-            </p>
-          </div>
-          <div className="rounded-2xl border p-3" style={{ borderColor: "#242424" }}>
-            <p className="text-2xl text-white" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-              Track
-            </p>
-            <p className="text-[11px] text-[#777] mt-1">
-              History, PRs, and recent exercise trends
-            </p>
-          </div>
-        </div>
-      </section>
+        ))}
+      </dl>
 
-      <AuthPanel />
+      <Suspense>
+        <AuthPanel />
+      </Suspense>
     </main>
   );
 }

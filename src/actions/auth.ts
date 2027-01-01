@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
 import { signIn, signOut } from "@/auth";
@@ -22,7 +21,8 @@ const signupSchema = z.object({
 });
 
 function getRedirectTo(value: string | undefined) {
-  return value && value.startsWith("/") ? value : "/dashboard";
+  // Same-site paths only: "//host" and "/\\host" would leave the app.
+  return value && /^\/(?![\/\\])/.test(value) ? value : "/dashboard";
 }
 
 function buildCredentialsFormData(values: Record<string, string>) {
@@ -132,7 +132,7 @@ export async function continueAsGuest(
     await signIn(
       "guest",
       buildCredentialsFormData({
-        token: randomUUID(),
+        mode: formData.get("mode") === "demo" ? "demo" : "empty",
         redirectTo,
       })
     );

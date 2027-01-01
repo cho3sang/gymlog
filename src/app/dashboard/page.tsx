@@ -1,226 +1,129 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getHomeStats, startBuiltInPlan, startSession } from "@/actions/workout";
 import { logout } from "@/actions/auth";
-import { BUILT_IN_PLANS } from "@/lib/workoutData";
+import { startWorkout } from "@/actions/workout";
+import FormSubmitButton from "@/components/FormSubmitButton";
+import StartPlanForm from "@/components/StartPlanForm";
+import StatCard from "@/components/StatCard";
+import WeeklyActivity from "@/components/WeeklyActivity";
 import { getCurrentViewer } from "@/lib/current-user";
+import { getHomeStats } from "@/lib/queries";
+import { getRequestTimeZone } from "@/lib/request-time-zone";
+import { formatVolume } from "@/lib/strength";
+import { formatDate, formatDaysAgo, formatTime } from "@/lib/time";
+import { BUILT_IN_PLANS } from "@/lib/workoutData";
 
-export const dynamic = "force-dynamic";
-
-function formatDate(date: Date) {
-  return new Date(date).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function formatTime(date: Date) {
-  return new Date(date).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-async function handleStart() {
-  "use server";
-  await startSession();
-  redirect("/log");
-}
-
-async function handleStartPlan(formData: FormData) {
-  "use server";
-  const slug = String(formData.get("slug") ?? "");
-  await startBuiltInPlan(slug);
-  redirect("/log");
-}
+export const metadata = { title: "Home" };
 
 export default async function DashboardPage() {
   const viewer = await getCurrentViewer();
+  if (!viewer) redirect("/");
 
-  if (!viewer) {
-    redirect("/");
-  }
-
-  const { activeSession, lastFinished, weekCount } = await getHomeStats();
+  const timeZone = await getRequestTimeZone();
+  const { activeSession, lastFinished, weeks } = await getHomeStats(timeZone);
+  const thisWeek = weeks[weeks.length - 1];
 
   return (
-    <main className="space-y-6">
-      <header className="space-y-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs uppercase tracking-[0.28em] text-[#666]">
-              {viewer.isGuest ? "Guest Session" : "Account"}
-            </p>
-            <h1 className="text-2xl font-semibold tracking-tight text-white">
-              {viewer.name || viewer.email || "GymLog"}
-            </h1>
-            <p className="text-white/60">
-              {activeSession ? "Workout in progress" : "Ready to train?"}
-            </p>
-          </div>
-
-          {viewer.isGuest ? (
-            <Link
-              href="/guest/exit"
-              className="rounded-xl border px-3 py-2 text-xs font-semibold"
-              style={{ borderColor: "#262626", color: "#d0d0d0" }}
-            >
-              Sign Out
-            </Link>
-          ) : (
-            <form action={logout}>
-              <button
-                type="submit"
-                className="rounded-xl border px-3 py-2 text-xs font-semibold"
-                style={{ borderColor: "#262626", color: "#d0d0d0" }}
-              >
-                Sign Out
-              </button>
-            </form>
-          )}
+    <main className="space-y-4">
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-5xl leading-none">
+            {activeSession ? "Keep going" : "Ready to train?"}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            {viewer.name || viewer.email}
+            {viewer.isGuest && " · guest session"}
+          </p>
         </div>
-
-        {viewer.isGuest && (
-          <div
-            className="rounded-2xl border px-4 py-3 text-sm text-[#8d8d8d]"
-            style={{ borderColor: "#2a2a2a", backgroundColor: "#111111" }}
-          >
-            Guest mode is great for testing the app. If you want to keep your
-            workouts, history, and plans, save this guest session to an account
-            before signing out.
-          </div>
+        {viewer.isGuest ? (
+          <Link href="/guest/exit" className="btn-secondary shrink-0">
+            Sign out
+          </Link>
+        ) : (
+          <form action={logout}>
+            <FormSubmitButton
+              label="Sign out"
+              pendingLabel="Signing out…"
+              className="btn-secondary shrink-0"
+            />
+          </form>
         )}
       </header>
 
-      <div className="space-y-3">
-        {activeSession ? (
-          <Link
-            href="/log"
-            className="block w-full rounded-xl bg-white py-3 text-center font-medium text-black"
-          >
-            Continue Workout
-          </Link>
-        ) : (
-          <form action={handleStart}>
-            <button
-              type="submit"
-              className="block w-full rounded-xl bg-white py-3 text-center font-medium text-black"
-            >
-              Start Workout
-            </button>
-          </form>
-        )}
-
-        {activeSession && (
-          <div className="rounded-2xl border border-[#243000] bg-[#111111] p-4">
-            <div className="text-xs uppercase tracking-wide text-[#97b800]">
-              Active session
-            </div>
-            <div className="mt-2 text-lg font-medium text-white">
-              {activeSession.name
-                ? `${activeSession.name} started at ${formatTime(activeSession.date)}`
-                : `Started today at ${formatTime(activeSession.date)}`}
-            </div>
-            <div className="text-sm text-white/60">
-              Add exercises, notes, and sets from the log screen when you are ready.
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <div className="text-xs uppercase tracking-wide text-white/60">
-              This week
-            </div>
-            <div className="mt-2 text-3xl font-semibold">{weekCount}</div>
-            <div className="text-white/60">workouts</div>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <div className="text-xs uppercase tracking-wide text-white/60">
-              Last session
-            </div>
-            <div className="mt-2 text-base font-medium">
-              {lastFinished ? formatDate(lastFinished.date) : "No sessions yet"}
-            </div>
-            <div className="text-white/60">
-              {lastFinished ? formatTime(lastFinished.date) : "log one to start"}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-3">
-        <div>
-          <div className="text-xs uppercase tracking-wide text-white/60">
-            Workout Plans
-          </div>
-          <p className="text-sm text-white/60 mt-2">
-            Start with a built-in split or build your own custom routine.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          {BUILT_IN_PLANS.map((plan) => (
-            <form
-              key={plan.slug}
-              action={handleStartPlan}
-              className="rounded-2xl border border-white/10 bg-[#111111] p-3"
-            >
-              <input type="hidden" name="slug" value={plan.slug} />
-              <p
-                className="text-2xl leading-none text-white"
-                style={{ fontFamily: "'Bebas Neue', sans-serif" }}
-              >
-                {plan.name}
-              </p>
-              <p className="text-xs text-white/50 mt-2 min-h-[2.5rem]">
-                {plan.description}
-              </p>
-              <button
-                type="submit"
-                className="mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold text-black"
-                style={{ backgroundColor: "#c8ff00" }}
-              >
-                Start
-              </button>
-            </form>
-          ))}
-        </div>
-
-        <Link
-          href="/plans"
-          className="block rounded-xl border border-white/10 px-3 py-2 text-sm text-white/80 text-center"
-        >
-          View all plans and create your own
+      {activeSession ? (
+        <Link href="/log" className="btn-primary w-full flex-col py-4 text-base">
+          Continue {activeSession.name ?? "workout"}
+          <span className="text-xs font-medium">
+            Started at {formatTime(activeSession.date, timeZone)} ·{" "}
+            {activeSession._count.sets} sets logged
+          </span>
         </Link>
+      ) : (
+        <form action={startWorkout}>
+          <FormSubmitButton
+            label="Start empty workout"
+            pendingLabel="Starting…"
+            className="btn-primary w-full py-4 text-base"
+          />
+        </form>
+      )}
+
+      <div className="grid grid-cols-3 gap-2">
+        <StatCard label="This week" value={thisWeek.workouts} detail="workouts" />
+        <StatCard
+          label="Volume"
+          value={formatVolume(thisWeek.volume)}
+          detail="this week"
+        />
+        <StatCard
+          label="Last"
+          value={lastFinished?.name ?? (lastFinished ? "Workout" : "None")}
+          detail={
+            lastFinished
+              ? formatDaysAgo(lastFinished.date, new Date(), timeZone)
+              : "log one to start"
+          }
+        />
       </div>
 
-      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-        <div className="text-xs uppercase tracking-wide text-white/60">
-          Quick links
-        </div>
-        <div className="mt-3 flex gap-3 flex-wrap">
-          <Link
-            className="rounded-xl border border-white/10 px-3 py-2 text-sm text-white/80"
-            href="/history"
-          >
-            View History
-          </Link>
-          <Link
-            className="rounded-xl border border-white/10 px-3 py-2 text-sm text-white/80"
-            href="/progress"
-          >
-            Track Progress
-          </Link>
-          <Link
-            className="rounded-xl border border-white/10 px-3 py-2 text-sm text-white/80"
-            href="/plans"
-          >
-            Manage Plans
+      <WeeklyActivity
+        weeks={weeks.map((week) => ({
+          label: formatDate(week.start, timeZone),
+          workouts: week.workouts,
+        }))}
+      />
+
+      <section className="card p-4">
+        <div className="flex items-baseline justify-between">
+          <h2 className="eyebrow">Start a plan</h2>
+          <Link href="/plans" className="text-sm text-brand">
+            All plans
           </Link>
         </div>
-      </div>
+        <ul className="mt-2 divide-y divide-line">
+          {BUILT_IN_PLANS.slice(0, 3).map((plan) => (
+            <li
+              key={plan.slug}
+              className="flex items-center justify-between gap-4 py-3 last:pb-0"
+            >
+              <div>
+                <h3 className="font-display text-2xl leading-none">{plan.name}</h3>
+                <p className="mt-1 text-xs text-muted">{plan.description}</p>
+              </div>
+              <StartPlanForm slug={plan.slug} className="btn-secondary" />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {viewer.isGuest && (
+        <p className="text-center text-sm text-muted">
+          Guest data is deleted when you sign out.{" "}
+          <Link href="/guest/upgrade" className="text-brand">
+            Save it to an account
+          </Link>
+        </p>
+      )}
     </main>
   );
 }
