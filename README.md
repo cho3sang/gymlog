@@ -1,173 +1,83 @@
 # GymLog
 
-GymLog is a mobile-first workout tracker for logging lifting sessions, reviewing workout history, and tracking exercise progress over time.
+[![CI](https://github.com/cho3sang/gymlog/actions/workflows/ci.yml/badge.svg)](https://github.com/cho3sang/gymlog/actions/workflows/ci.yml)
 
-It is built with Next.js, TypeScript, Prisma, and PostgreSQL, with account login and a guest mode so you can try the app quickly without sharing one global demo user.
+A workout tracker built for the gym floor: log a set in a couple of taps, see what you lifted last time while you do it, and watch your strength trend.
 
-## Live Demo
-
-[https://gymlog-seven.vercel.app](https://gymlog-seven.vercel.app)
-
-The live deployment supports both account creation and guest sessions. It is still best treated as a portfolio demo rather than a place for sensitive personal data.
-
-## Screenshots
+**[Live demo](https://gymlog-seven.vercel.app)**: press **Try the demo** to open an account with six weeks of sample workouts. No sign-up needed.
 
 <p align="center">
-  <img src="./public/screenshots/home.png" alt="GymLog dashboard screen" width="230" />
-  <img src="./public/screenshots/log.png" alt="GymLog workout logging screen" width="230" />
-  <img src="./public/screenshots/plans.png" alt="GymLog plans screen" width="230" />
-  <img src="./public/screenshots/history.png" alt="GymLog history screen" width="230" />
+  <img src="./public/screenshots/home.png" alt="Home screen with weekly stats and a workouts-per-week chart" width="190" />
+  <img src="./public/screenshots/log.png" alt="Logging a set, with last time's numbers and a PR badge" width="190" />
+  <img src="./public/screenshots/progress.png" alt="Estimated one-rep max charted over time" width="190" />
+  <img src="./public/screenshots/history.png" alt="List of completed workouts" width="190" />
 </p>
-
-## What It Demonstrates
-
-- Full-stack Next.js App Router architecture
-- Authentication with account creation and guest sessions
-- Server actions for write-heavy workout logging flows
-- Relational data modeling with Prisma and PostgreSQL
-- Mobile-first UI for fast in-session logging
-- Reusable workout plans and an exercise library with custom exercise support
 
 ## Features
 
-- Start and continue an active workout session
-- Create an account or continue as a guest from the landing page
-- Add exercises while you train
-- Pick from a built-in exercise library instead of typing every movement manually
-- Add a custom exercise if it does not exist in the library
-- Log sets with weight and reps
-- Save per-exercise notes, cues, or machine settings
-- Delete sets if you make a mistake
-- Finish workouts and save them to history
-- Review completed sessions with exercise count, set count, and total volume
-- Open a workout to see the full exercise-by-exercise set breakdown
-- Track progress for individual exercises
-- See best set, best estimated 1RM, and best estimated 1RM in the last 30 days
-- Start from built-in workout plans like Push, Pull, Legs, Upper, and Lower
-- Create and save custom workout plans
-- Browse bundled exercise visuals, muscle tags, equipment info, and quick cues
-- Use a mobile-first interface designed for quick logging during training
+- **Last time, next to this time.** Each exercise shows the sets from your previous workout. Leave the fields blank to repeat them.
+- **PR detection.** A set that beats your best estimated one-rep max is flagged as you log it.
+- **Progress charts.** Estimated 1RM per workout, or reps for bodyweight movements.
+- **Plans.** Push, pull, legs, upper, and lower are built in, and you can build your own.
+- **Guest mode.** Use everything without an account, then convert the session into one and keep the data.
 
 ## Stack
 
-- Next.js 14 App Router
-- TypeScript
-- Tailwind CSS
-- Prisma
-- PostgreSQL
+Next.js 15 (App Router, server actions), React 19, TypeScript in strict mode, PostgreSQL with Prisma, Auth.js, Tailwind CSS. Tested with Vitest and Playwright.
 
-## Technical Highlights
+## Engineering notes
 
-- Uses server actions for starting workouts, adding exercises, logging sets, saving notes, and creating plans
-- Models users, sessions, exercises, sets, session-specific notes, and workout plans with Prisma relations
-- Uses Auth.js credentials sessions for account login and isolated guest access
-- Seeds a reusable exercise library and built-in workout templates for a fast first-run experience
-- Keeps media simple with bundled SVG exercise visuals instead of third-party image APIs or paid services
-- Supports both structured library exercises and user-defined custom exercises in the same logging flow
-- Keeps user-created exercises tied to the account or guest session that created them
+**Time zones.** The server runs in UTC, so formatting dates there showed a 7 PM Toronto workout as 11 PM, and Saturday evening workouts counted toward the next week. The browser now sends its zone in a cookie, and dates and week boundaries are computed in that zone, including across daylight saving changes. See [`time.ts`](src/lib/time.ts).
 
-## Current Scope
+**Unreliable gym Wi-Fi.** Deleting a set updates the screen immediately and puts the set back if the request fails. Failed saves say so and can be retried. A browser test covers this by going offline mid-workout.
 
-- This version supports account login and guest access, but does not yet include advanced auth features like password reset or OAuth providers
-- Workout data is stored in PostgreSQL through Prisma
-- The app is strongest as a portfolio/demo project that shows full-stack implementation and product thinking
+**No silent merges.** Starting a plan with a workout already open asks whether to return to it, add to it, or replace it.
 
-## Local Setup
+**Previous performance in two queries.** Finding the last workout for every exercise on screen would be one query each. [`getPreviousPerformance`](src/lib/queries.ts) uses Postgres `DISTINCT ON` with a window function, so the count stays at two however long the workout is.
 
-Recommended runtime: Node.js 20 LTS.
+**Authorization.** Server actions are public endpoints, so each one checks that the record belongs to the signed-in user. Read-only queries live in a `server-only` module and are not exposed as actions.
 
-This repo includes an `.nvmrc` file, so if you use `nvm`:
-
-```bash
-nvm install 20
-nvm use 20
-```
-
-Then install dependencies:
-
-```bash
-npm install
-```
-
-## PostgreSQL Setup
-
-Example setup on macOS with Homebrew:
-
-```bash
-brew install postgresql@16
-brew services start postgresql@16
-createdb gymlog
-```
-
-## Environment Variables
-
-Create a local env file:
-
-```bash
-cp .env.example .env
-```
-
-Default local database connection:
-
-```env
-DATABASE_URL="postgresql://<your_user>@localhost:5432/gymlog"
-AUTH_SECRET="<generate-a-32-byte-secret>"
-```
-
-Replace `<your_user>` with your macOS username.
-
-## Run The App
-
-Apply the database schema and seed the exercise library:
-
-```bash
-npx prisma migrate dev --name init
-npx prisma db seed
-```
-
-Start the dev server:
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000).
-
-## Use It On Your Phone
-
-If your phone and laptop are on the same Wi-Fi network, you can open the app from your phone browser.
-
-Start the dev server so it listens on your network:
-
-```bash
-npm run dev -- --hostname 0.0.0.0
-```
-
-Then find your laptop's local IP address:
-
-```bash
-ipconfig getifaddr en0
-```
-
-On your phone, open:
+## Project layout
 
 ```text
-http://YOUR_LOCAL_IP:3000
+src/app          Routes and the components specific to them
+src/actions      Server actions (everything that writes)
+src/lib          Queries and pure logic: time, strength, demo data
+src/components   Shared UI
+prisma           Schema, migrations, and seed
+tests            Unit tests and browser tests
 ```
 
-If you want it to feel more app-like, add it to your home screen from Safari or Chrome.
+## Run it locally
 
-## Project Notes
-
-- The app supports both accounts and guest sessions.
-- Workout data is stored in PostgreSQL through Prisma.
-- Prisma migrations are stored in `prisma/migrations`.
-
-## Scripts
+You need Node.js 20 or newer and PostgreSQL.
 
 ```bash
+createdb gymlog
+cp .env.example .env    # then fill in both values
+npm install
+npx prisma migrate deploy
 npm run dev
-npm run build
-npm run start
-npm run lint
 ```
+
+Generate `AUTH_SECRET` with `openssl rand -base64 32`. The app is at [localhost:3000](http://localhost:3000). To use it from a phone on the same network, run `npm run dev -- --hostname 0.0.0.0` and open your computer's IP address.
+
+## Tests
+
+```bash
+npm run lint
+npm run typecheck
+npm test                          # unit tests
+
+npx playwright install chromium   # first time only
+npm run build && npm run test:e2e # browser tests, need DATABASE_URL
+```
+
+CI runs all of these on every pull request. The browser tests run against a real PostgreSQL database.
+
+## Known limits
+
+- Weights are in kilograms only.
+- There is no password reset or sign-in with Google or GitHub.
+- Guest sessions that are never signed out are not cleaned up automatically.
+- Logging needs a connection. There is no offline queue yet.
