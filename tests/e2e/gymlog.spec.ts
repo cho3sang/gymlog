@@ -155,3 +155,46 @@ test("one user cannot open another user's workout", async ({ page, browser }) =>
   await expect(stranger.getByRole("heading", { name: "Not found" })).toBeVisible();
   await other.close();
 });
+
+for (const [device, width, height] of [
+  ["phone", 360, 740],
+  ["tablet", 820, 1180],
+  ["desktop", 1440, 900],
+] as const) {
+  test(`every screen fits a ${device}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await startAsGuest(page, "demo");
+    await startPlan(page, "Push");
+    await expect(page).toHaveURL(/\/log$/);
+
+    for (const path of ["/dashboard", "/log", "/plans", "/history", "/progress"]) {
+      await page.goto(path);
+      await expect(page.locator("main h1")).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+    }
+
+    // The nav is a sidebar on desktop and a bottom bar everywhere else.
+    const nav = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+    expect(nav.height > nav.width).toBe(device === "desktop");
+  });
+}
+
+// A root loading.tsx once left about a third of these clicks stuck on the old
+// page, so this repeats them instead of trying once.
+test("links between pages always open", async ({ page }) => {
+  await startAsGuest(page, "demo");
+  const nav = page.getByRole("navigation", { name: "Main" });
+
+  for (let round = 0; round < 8; round++) {
+    await page.goto("/history");
+    await page.locator('a[href^="/history/"]').first().click();
+    await expect(page).toHaveURL(/\/history\/.+/);
+    await nav.getByRole("link", { name: "Progress" }).click();
+    await expect(page).toHaveURL(/\/progress$/);
+    await nav.getByRole("link", { name: "Plans" }).click();
+    await expect(page).toHaveURL(/\/plans$/);
+  }
+});
