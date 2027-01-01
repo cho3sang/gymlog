@@ -1,336 +1,131 @@
 import { redirect } from "next/navigation";
+import { createWorkoutPlan, deleteWorkoutPlan } from "@/actions/workout";
+import FormSubmitButton from "@/components/FormSubmitButton";
 import PageHeader from "@/components/PageHeader";
-import ExerciseVisual from "@/components/ExerciseVisual";
-import {
-  createWorkoutPlan,
-  listAllExercises,
-  listWorkoutPlans,
-  startBuiltInPlan,
-  startCustomPlan,
-} from "@/actions/workout";
+import StartPlanForm from "@/components/StartPlanForm";
 import { getCurrentViewer } from "@/lib/current-user";
+import { listAllExercises, listWorkoutPlans } from "@/lib/queries";
 import { BUILT_IN_PLANS } from "@/lib/workoutData";
 
-export const dynamic = "force-dynamic";
+export const metadata = { title: "Plans" };
 
-async function handleCreatePlan(formData: FormData) {
-  "use server";
+export default async function PlansPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  if (!(await getCurrentViewer())) redirect("/");
 
-  const name = String(formData.get("name") ?? "");
-  const exerciseIds = formData.getAll("exerciseIds").map(String);
-
-  await createWorkoutPlan(name, exerciseIds);
-  redirect("/plans");
-}
-
-async function handleStartBuiltInPlan(formData: FormData) {
-  "use server";
-
-  const slug = String(formData.get("slug") ?? "");
-  await startBuiltInPlan(slug);
-  redirect("/log");
-}
-
-async function handleStartCustomPlan(formData: FormData) {
-  "use server";
-
-  const planId = String(formData.get("planId") ?? "");
-  await startCustomPlan(planId);
-  redirect("/log");
-}
-
-export default async function PlansPage() {
-  const viewer = await getCurrentViewer();
-
-  if (!viewer) {
-    redirect("/");
-  }
-
-  const [customPlans, exercises] = await Promise.all([
+  const [{ error }, customPlans, exercises] = await Promise.all([
+    searchParams,
     listWorkoutPlans(),
     listAllExercises(),
   ]);
-  const exerciseByName = Object.fromEntries(
-    exercises.map((exercise) => [exercise.name, exercise])
-  );
 
-  const groupedExercises = exercises.reduce<
-    Record<string, typeof exercises>
-  >((groups, exercise) => {
-    const key = exercise.category ?? "Other";
-    groups[key] = [...(groups[key] ?? []), exercise];
-    return groups;
-  }, {});
-
-  const categories = Object.keys(groupedExercises).sort();
+  const groups = new Map<string, typeof exercises>();
+  for (const exercise of exercises) {
+    const key = exercise.category ?? "Custom";
+    groups.set(key, [...(groups.get(key) ?? []), exercise]);
+  }
 
   return (
-    <div className="min-h-screen">
-      <PageHeader
-        title="Plans"
-        subtitle={`${BUILT_IN_PLANS.length} built-in routines and ${customPlans.length} saved custom plan${
-          customPlans.length !== 1 ? "s" : ""
-        }`}
-      />
+    <main className="space-y-6">
+      <PageHeader title="Plans" subtitle="Start a routine or build your own." />
 
-      <div className="px-5 pb-4 space-y-5">
-        <section className="space-y-3">
-          <div>
-            <p className="text-xs text-[#666] uppercase tracking-widest">
-              Built-In Routines
-            </p>
-            <p className="text-sm text-[#555] mt-1">
-              Start with a simple template and adjust inside the workout screen.
-              Everything here uses bundled visuals and local exercise metadata,
-              so there is nothing extra to sign up for.
-            </p>
-          </div>
-
-          {BUILT_IN_PLANS.map((plan) => (
-            <div
-              key={plan.slug}
-              className="rounded-2xl p-4 space-y-3"
-              style={{ backgroundColor: "#111111", border: "1px solid #1f1f1f" }}
-            >
-              <div className="grid grid-cols-[92px_1fr] gap-4 items-start">
-                {exerciseByName[plan.exerciseNames[0]] ? (
-                  <ExerciseVisual
-                    name={exerciseByName[plan.exerciseNames[0]].name}
-                    category={exerciseByName[plan.exerciseNames[0]].category}
-                    visualPath={exerciseByName[plan.exerciseNames[0]].visualPath}
-                    accentColor={exerciseByName[plan.exerciseNames[0]].accentColor}
-                    accentSoft={exerciseByName[plan.exerciseNames[0]].accentSoft}
-                  />
-                ) : (
-                  <div
-                    className="rounded-2xl h-24"
-                    style={{ backgroundColor: "#171717" }}
-                  />
-                )}
-
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h2
-                      className="text-3xl leading-none text-white"
-                      style={{ fontFamily: "'Bebas Neue', sans-serif" }}
-                    >
-                      {plan.name}
-                    </h2>
-                    <p className="text-sm text-[#666] mt-2">{plan.description}</p>
-                  </div>
-                  <form action={handleStartBuiltInPlan}>
-                    <input type="hidden" name="slug" value={plan.slug} />
-                    <button
-                      type="submit"
-                      className="px-4 py-2 rounded-xl text-sm font-semibold text-black"
-                      style={{ backgroundColor: "#c8ff00" }}
-                    >
-                      Start
-                    </button>
-                  </form>
-                </div>
+      {customPlans.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="eyebrow">Your plans</h2>
+          {customPlans.map((plan) => (
+            <article key={plan.id} className="card p-4">
+              <div className="flex items-center justify-between gap-4">
+                <h3 className="font-display text-3xl leading-none">{plan.name}</h3>
+                <StartPlanForm planId={plan.id} />
               </div>
-
-              <div className="flex flex-wrap gap-2">
-                {plan.exerciseNames.map((exerciseName) => (
-                  <span
-                    key={exerciseName}
-                    className="px-3 py-1.5 rounded-full text-[11px] border"
-                    style={{
-                      borderColor: "#262626",
-                      backgroundColor: "#171717",
-                      color: "#d0d0d0",
-                    }}
-                  >
-                    {exerciseName}
-                  </span>
-                ))}
-              </div>
-            </div>
+              <p className="mt-2 text-sm text-muted">
+                {plan.exercises.map((entry) => entry.exercise.name).join(", ")}
+              </p>
+              <form action={deleteWorkoutPlan} className="mt-2">
+                <input type="hidden" name="planId" value={plan.id} />
+                <FormSubmitButton
+                  label="Delete plan"
+                  pendingLabel="Deleting…"
+                  className="py-1 text-xs text-muted underline underline-offset-4 hover:text-[#ffb0b0]"
+                />
+              </form>
+            </article>
           ))}
         </section>
+      )}
 
-        <section
-          className="rounded-2xl p-4 space-y-4"
-          style={{ backgroundColor: "#111111", border: "1px solid #1f1f1f" }}
-        >
+      <section className="space-y-2">
+        <h2 className="eyebrow">Built-in routines</h2>
+        {BUILT_IN_PLANS.map((plan) => (
+          <article key={plan.slug} className="card p-4">
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="font-display text-3xl leading-none">{plan.name}</h3>
+              <StartPlanForm slug={plan.slug} />
+            </div>
+            <p className="mt-2 text-sm text-muted">
+              {plan.exerciseNames.join(", ")}
+            </p>
+          </article>
+        ))}
+      </section>
+
+      <section id="new-plan" className="card scroll-mt-4 p-4">
+        <h2 className="font-display text-3xl leading-none">Build a plan</h2>
+        <p className="mt-1 text-sm text-muted">
+          Saving with an existing name updates that plan.
+        </p>
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-red-400">
+            Give the plan a name and pick at least one exercise.
+          </p>
+        )}
+
+        <form action={createWorkoutPlan} className="mt-4 space-y-5">
           <div>
-            <p className="text-xs text-[#666] uppercase tracking-widest">
-              Create Custom Plan
-            </p>
-            <p className="text-sm text-[#555] mt-1">
-              Save your own routine. Reusing the same name will update the plan.
-            </p>
+            <label
+              htmlFor="plan-name"
+              className="mb-1.5 block text-sm text-[#c4c4c4]"
+            >
+              Plan name
+            </label>
+            <input
+              id="plan-name"
+              name="name"
+              required
+              maxLength={60}
+              placeholder="Upper A"
+              className="field"
+            />
           </div>
 
-          <form action={handleCreatePlan} className="space-y-4">
-            <div>
-              <label className="text-[10px] text-[#666] uppercase tracking-widest block mb-1">
-                Plan Name
-              </label>
-              <input
-                type="text"
-                name="name"
-                required
-                placeholder="e.g. Upper A"
-                className="w-full bg-[#1a1a1a] border border-[#2e2e2e] rounded-xl px-4 py-3 text-sm text-white placeholder-[#444] focus:border-[#c8ff00] focus:outline-none"
-              />
-            </div>
-
-            <div className="space-y-3">
-              <p className="text-[10px] text-[#666] uppercase tracking-widest">
-                Exercises
-              </p>
-
-              {categories.map((category) => (
-                <div key={category} className="space-y-2">
-                  <p className="text-sm font-semibold text-white">{category}</p>
-                  <div className="space-y-2">
-                    {groupedExercises[category].map((exercise) => (
-                      <label
-                        key={exercise.id}
-                        className="grid grid-cols-[64px_1fr] gap-3 rounded-xl px-3 py-3 border"
-                        style={{
-                          borderColor: "#222",
-                          backgroundColor: "#171717",
-                        }}
-                      >
-                        <ExerciseVisual
-                          name={exercise.name}
-                          category={exercise.category}
-                          visualPath={exercise.visualPath}
-                          accentColor={exercise.accentColor}
-                          accentSoft={exercise.accentSoft}
-                          size="sm"
-                        />
-                        <span className="block">
-                          <span className="flex items-start gap-3">
-                            <input
-                              type="checkbox"
-                              name="exerciseIds"
-                              value={exercise.id}
-                              className="mt-1"
-                            />
-                            <span className="block min-w-0">
-                              <span className="block text-sm text-white">
-                                {exercise.name}
-                              </span>
-                              {exercise.description && (
-                                <span className="block text-xs text-[#666] mt-1">
-                                  {exercise.description}
-                                </span>
-                              )}
-                              <span className="flex flex-wrap gap-2 mt-2">
-                                {exercise.equipment && (
-                                  <span
-                                    className="px-2 py-1 rounded-full text-[10px]"
-                                    style={{
-                                      backgroundColor: "#1d1d1d",
-                                      color: "#adadad",
-                                    }}
-                                  >
-                                    {exercise.equipment}
-                                  </span>
-                                )}
-                                {exercise.primaryMuscles
-                                  .slice(0, 2)
-                                  .map((muscle) => (
-                                    <span
-                                      key={muscle}
-                                      className="px-2 py-1 rounded-full text-[10px]"
-                                      style={{
-                                        backgroundColor: exercise.accentSoft,
-                                        color: "#f0f0f0",
-                                      }}
-                                    >
-                                      {muscle}
-                                    </span>
-                                  ))}
-                              </span>
-                            </span>
-                          </span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl text-sm font-semibold text-black"
-              style={{ backgroundColor: "#c8ff00" }}
-            >
-              Save Plan
-            </button>
-          </form>
-        </section>
-
-        <section className="space-y-3">
-          <div>
-            <p className="text-xs text-[#666] uppercase tracking-widest">
-              Your Plans
-            </p>
-            <p className="text-sm text-[#555] mt-1">
-              Start any saved routine and the exercises will be added to your active workout.
-            </p>
-          </div>
-
-          {customPlans.length === 0 ? (
-            <div
-              className="rounded-2xl p-4 text-sm text-[#555]"
-              style={{ backgroundColor: "#111111", border: "1px solid #1f1f1f" }}
-            >
-              No custom plans yet.
-            </div>
-          ) : (
-            customPlans.map((plan) => (
-              <div
-                key={plan.id}
-                className="rounded-2xl p-4 space-y-3"
-                style={{ backgroundColor: "#111111", border: "1px solid #1f1f1f" }}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h2 className="font-semibold text-white">{plan.name}</h2>
-                    <p className="text-xs text-[#666] mt-1">
-                      {plan.exercises.length} exercise
-                      {plan.exercises.length !== 1 ? "s" : ""}
-                    </p>
-                  </div>
-                  <form action={handleStartCustomPlan}>
-                    <input type="hidden" name="planId" value={plan.id} />
-                    <button
-                      type="submit"
-                      className="px-4 py-2 rounded-xl text-sm font-semibold text-black"
-                      style={{ backgroundColor: "#c8ff00" }}
-                    >
-                      Start
-                    </button>
-                  </form>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {plan.exercises.map((exercise) => (
-                    <span
-                      key={exercise.id}
-                      className="px-3 py-1.5 rounded-full text-[11px] border"
-                      style={{
-                        borderColor: "#262626",
-                        backgroundColor: "#171717",
-                        color: "#d0d0d0",
-                      }}
-                    >
-                      {exercise.exercise.name}
-                    </span>
-                  ))}
-                </div>
+          {Array.from(groups).map(([category, items]) => (
+            <fieldset key={category}>
+              <legend className="eyebrow mb-2">{category}</legend>
+              <div className="flex flex-wrap gap-2">
+                {items.map((exercise) => (
+                  <label
+                    key={exercise.id}
+                    className="chip cursor-pointer py-2 has-[:checked]:border-brand has-[:checked]:bg-brand has-[:checked]:text-black has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand"
+                  >
+                    <input
+                      type="checkbox"
+                      name="exerciseIds"
+                      value={exercise.id}
+                      className="sr-only"
+                    />
+                    {exercise.name}
+                  </label>
+                ))}
               </div>
-            ))
-          )}
-        </section>
-      </div>
-    </div>
+            </fieldset>
+          ))}
+
+          <FormSubmitButton label="Save plan" pendingLabel="Saving…" />
+        </form>
+      </section>
+    </main>
   );
 }

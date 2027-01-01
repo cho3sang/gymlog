@@ -1,104 +1,40 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
 import { requireCurrentViewer } from "@/lib/current-user";
+import { ensureExerciseLibrary } from "@/lib/exercise-library";
 import {
   getLibraryExerciseLookupKey,
   getUserExerciseLookupKey,
   normalizeExerciseName,
 } from "@/lib/exercise-lookup";
+import { prisma } from "@/lib/prisma";
 import {
-  BUILT_IN_PLANS,
-  EXERCISE_LIBRARY,
-  findBuiltInPlan,
-  findLibraryExercise,
-  getExerciseLibraryDetails,
-} from "@/lib/workoutData";
-import { revalidatePath } from "next/cache";
+  decorateExercise,
+  findActiveSession,
+  getPreviousPerformance,
+  visibleExerciseFilter,
+} from "@/lib/queries";
+import { summarizeProgress } from "@/lib/strength";
+import { findBuiltInPlan, findLibraryExercise } from "@/lib/workoutData";
 
-function normalizeName(value: string) {
-  return normalizeExerciseName(value);
-}
-
-function decorateExercise<T extends {
-  name: string;
-  category: string | null;
-  description: string | null;
-}>(exercise: T) {
-  return {
-    ...exercise,
-    ...getExerciseLibraryDetails(exercise),
-  };
-}
-
-function decorateSessionExercise<
-  T extends {
-    exercise: {
-      name: string;
-      category: string | null;
-      description: string | null;
-    };
-  },
->(sessionExercise: T) {
-  return {
-    ...sessionExercise,
-    exercise: decorateExercise(sessionExercise.exercise),
-  };
-}
+const setSchema = z.object({
+  weight: z.number().min(0).max(2000),
+  reps: z.number().int().min(1).max(1000),
+});
 
 function revalidateWorkoutViews() {
-  revalidatePath("/dashboard");
-  revalidatePath("/log");
-  revalidatePath("/history");
-  revalidatePath("/plans");
-  revalidatePath("/progress");
-}
-
-async function ensureExerciseLibrary() {
-  await Promise.all(
-    EXERCISE_LIBRARY.map((exercise) =>
-      prisma.exercise.upsert({
-        where: { lookupKey: getLibraryExerciseLookupKey(exercise.name) },
-        update: {
-          name: exercise.name,
-          category: exercise.category,
-          description: exercise.description,
-          isLibrary: true,
-        },
-        create: {
-          name: exercise.name,
-          lookupKey: getLibraryExerciseLookupKey(exercise.name),
-          category: exercise.category,
-          description: exercise.description,
-          isLibrary: true,
-        },
-      })
-    )
-  );
-}
-
-async function getActiveSessionForUser(userId: string) {
-  return prisma.workoutSession.findFirst({
-    where: { userId, isFinished: false },
-    orderBy: { createdAt: "desc" },
-  });
-}
-
-async function ensureSessionOwned(sessionId: string, userId: string) {
-  const session = await prisma.workoutSession.findFirst({
-    where: { id: sessionId, userId },
-  });
-
-  if (!session) {
-    throw new Error("Workout session not found");
+  for (const path of ["/dashboard", "/log", "/history", "/plans", "/progress"]) {
+    revalidatePath(path);
   }
-
-  return session;
 }
 
-async function ensureActiveSessionOwned(sessionId: string, userId: string) {
+async function requireActiveSession(sessionId: string, userId: string) {
   const session = await prisma.workoutSession.findFirst({
     where: { id: sessionId, userId, isFinished: false },
+    include: { _count: { select: { sets: true } } },
   });
 
   if (!session) {
@@ -108,163 +44,84 @@ async function ensureActiveSessionOwned(sessionId: string, userId: string) {
   return session;
 }
 
-async function getVisibleExercise(userId: string, exerciseId: string) {
-  const exercise = await prisma.exercise.findFirst({
-    where: {
-      id: exerciseId,
-      OR: [
-        { isLibrary: true },
-        { createdById: userId },
-        { sessions: { some: { session: { userId } } } },
-        { planEntries: { some: { plan: { userId } } } },
-      ],
-    },
+async function requireVisibleExercises(userId: string, exerciseIds: string[]) {
+  const count = await prisma.exercise.count({
+    where: { id: { in: exerciseIds }, ...visibleExerciseFilter(userId) },
   });
 
-  if (!exercise) {
-    throw new Error("Exercise not found");
+  if (count !== exerciseIds.length) {
+    throw new Error("One or more exercises are not available");
+  }
+}
+
+async function getOrCreateExerciseByName(userId: string, rawName: string) {
+  const name = normalizeExerciseName(rawName);
+
+  if (!name || name.length > 80) {
+    throw new Error("Exercise name must be 1 to 80 characters");
   }
 
-  return exercise;
-}
-
-async function getVisibleExercises(userId: string, exerciseIds: string[]) {
-  const uniqueExerciseIds = Array.from(new Set(exerciseIds));
-
-  const exercises = await prisma.exercise.findMany({
-    where: {
-      id: { in: uniqueExerciseIds },
-      OR: [
-        { isLibrary: true },
-        { createdById: userId },
-        { sessions: { some: { session: { userId } } } },
-        { planEntries: { some: { plan: { userId } } } },
-      ],
-    },
-  });
-
-  if (exercises.length !== uniqueExerciseIds.length) {
-    throw new Error("One or more selected exercises are not available");
-  }
-
-  return exercises;
-}
-
-async function syncSessionExercise(sessionId: string, exerciseId: string) {
-  const sessionExercise = await prisma.sessionExercise.upsert({
-    where: {
-      sessionId_exerciseId: {
-        sessionId,
-        exerciseId,
-      },
-    },
-    update: {},
-    create: { sessionId, exerciseId },
-    include: { exercise: true },
-  });
-
-  return decorateSessionExercise(sessionExercise);
-}
-
-async function getOrCreateActiveSession(userId: string, name?: string | null) {
-  const normalizedName = name ? normalizeName(name) : "";
-  const existing = await getActiveSessionForUser(userId);
-
-  if (existing) {
-    if (normalizedName && !existing.name) {
-      return prisma.workoutSession.update({
-        where: { id: existing.id },
-        data: { name: normalizedName },
-      });
-    }
-
-    return existing;
-  }
-
-  return prisma.workoutSession.create({
-    data: {
-      userId,
-      name: normalizedName || null,
-    },
-  });
-}
-
-async function addExercisesToSession(sessionId: string, exerciseIds: string[]) {
-  const uniqueExerciseIds = Array.from(new Set(exerciseIds));
-
-  await Promise.all(
-    uniqueExerciseIds.map((exerciseId) =>
-      syncSessionExercise(sessionId, exerciseId)
-    )
-  );
-}
-
-async function getOrCreateExerciseByName(userId: string, name: string) {
-  const normalized = normalizeName(name);
-
-  if (!normalized) {
-    throw new Error("Exercise name cannot be empty");
-  }
-
-  const libraryExercise = findLibraryExercise(normalized);
+  const libraryExercise = findLibraryExercise(name);
 
   if (libraryExercise) {
-    return prisma.exercise.upsert({
+    await ensureExerciseLibrary();
+    return prisma.exercise.findUniqueOrThrow({
       where: { lookupKey: getLibraryExerciseLookupKey(libraryExercise.name) },
-      update: {
-        name: libraryExercise.name,
-        category: libraryExercise.category,
-        description: libraryExercise.description,
-        isLibrary: true,
-      },
-      create: {
-        name: libraryExercise.name,
-        lookupKey: getLibraryExerciseLookupKey(libraryExercise.name),
-        category: libraryExercise.category,
-        description: libraryExercise.description,
-        isLibrary: true,
-      },
     });
   }
 
-  const existingExercise = await prisma.exercise.findUnique({
-    where: {
-      lookupKey: getUserExerciseLookupKey(userId, normalized),
-    },
-  });
+  const lookupKey = getUserExerciseLookupKey(userId, name);
 
-  if (existingExercise) {
-    return existingExercise;
+  return prisma.exercise.upsert({
+    where: { lookupKey },
+    update: {},
+    create: { name, lookupKey, createdById: userId },
+  });
+}
+
+async function addToSession(
+  userId: string,
+  sessionId: string,
+  exerciseId: string
+) {
+  const [entry, previous] = await Promise.all([
+    prisma.sessionExercise.upsert({
+      where: { sessionId_exerciseId: { sessionId, exerciseId } },
+      update: {},
+      create: { sessionId, exerciseId },
+      include: { exercise: true },
+    }),
+    getPreviousPerformance(userId, [exerciseId]),
+  ]);
+
+  return {
+    sessionExerciseId: entry.id,
+    notes: entry.notes,
+    previous: previous[exerciseId] ?? null,
+    ...decorateExercise(entry.exercise),
+  };
+}
+
+// ─── Sessions ───────────────────────────────────────────────────────────────
+
+export async function startWorkout() {
+  const viewer = await requireCurrentViewer();
+
+  if (!(await findActiveSession(viewer.id))) {
+    await prisma.workoutSession.create({ data: { userId: viewer.id } });
   }
 
-  return prisma.exercise.create({
-    data: {
-      name: normalized,
-      lookupKey: getUserExerciseLookupKey(userId, normalized),
-      createdById: userId,
-    },
-  });
-}
-
-// ─── Session ───────────────────────────────────────────────────────────────
-
-export async function getActiveSession() {
-  const viewer = await requireCurrentViewer();
-  return getActiveSessionForUser(viewer.id);
-}
-
-export async function startSession(name?: string | null): Promise<{ id: string }> {
-  const viewer = await requireCurrentViewer();
-  const session = await getOrCreateActiveSession(viewer.id, name);
-
-  revalidatePath("/dashboard");
-  revalidatePath("/log");
-  return { id: session.id };
+  revalidateWorkoutViews();
+  redirect("/log");
 }
 
 export async function finishSession(sessionId: string) {
   const viewer = await requireCurrentViewer();
-  await ensureActiveSessionOwned(sessionId, viewer.id);
+  const session = await requireActiveSession(sessionId, viewer.id);
+
+  if (session._count.sets === 0) {
+    throw new Error("Log at least one set before finishing");
+  }
 
   await prisma.workoutSession.update({
     where: { id: sessionId },
@@ -274,296 +131,47 @@ export async function finishSession(sessionId: string) {
   revalidateWorkoutViews();
 }
 
-export async function listFinishedSessions() {
+export async function discardSession(sessionId: string) {
   const viewer = await requireCurrentViewer();
-
-  return prisma.workoutSession.findMany({
-    where: { userId: viewer.id, isFinished: true },
-    orderBy: { date: "desc" },
-    include: {
-      exercises: {
-        include: {
-          exercise: true,
-        },
-      },
-      sets: true,
-    },
-  });
+  await requireActiveSession(sessionId, viewer.id);
+  await prisma.workoutSession.delete({ where: { id: sessionId } });
+  revalidateWorkoutViews();
 }
 
-export async function getSessionDetails(sessionId: string) {
-  const viewer = await requireCurrentViewer();
+// ─── Exercises ──────────────────────────────────────────────────────────────
 
-  return prisma.workoutSession.findFirst({
-    where: { id: sessionId, userId: viewer.id, isFinished: true },
-    include: {
-      exercises: {
-        include: {
-          exercise: true,
-        },
-        orderBy: {
-          id: "asc",
-        },
-      },
-      sets: {
-        orderBy: [{ exerciseId: "asc" }, { setNumber: "asc" }],
-      },
-    },
-  });
+export async function addCustomExercise(sessionId: string, name: string) {
+  const viewer = await requireCurrentViewer();
+  await requireActiveSession(sessionId, viewer.id);
+  const exercise = await getOrCreateExerciseByName(viewer.id, name);
+
+  return addToSession(viewer.id, sessionId, exercise.id);
 }
 
-// ─── Exercises ─────────────────────────────────────────────────────────────
-
-export async function upsertExerciseByName(name: string) {
+export async function addExistingExercise(sessionId: string, exerciseId: string) {
   const viewer = await requireCurrentViewer();
-  await ensureExerciseLibrary();
-  return getOrCreateExerciseByName(viewer.id, name);
+  await requireActiveSession(sessionId, viewer.id);
+  await requireVisibleExercises(viewer.id, [exerciseId]);
+
+  return addToSession(viewer.id, sessionId, exerciseId);
 }
 
-export async function addExerciseToSession(
-  sessionId: string,
-  exerciseName: string
-) {
-  const viewer = await requireCurrentViewer();
-  await ensureActiveSessionOwned(sessionId, viewer.id);
-
-  const exercise = await getOrCreateExerciseByName(viewer.id, exerciseName);
-  const sessionExercise = await syncSessionExercise(sessionId, exercise.id);
-
-  revalidatePath("/log");
-  return sessionExercise;
-}
-
-export async function addExistingExerciseToSession(
-  sessionId: string,
-  exerciseId: string
-) {
-  const viewer = await requireCurrentViewer();
-  await ensureActiveSessionOwned(sessionId, viewer.id);
-  const exercise = await getVisibleExercise(viewer.id, exerciseId);
-
-  const sessionExercise = await syncSessionExercise(sessionId, exercise.id);
-
-  revalidatePath("/log");
-  return sessionExercise;
-}
-
-export async function updateSessionExerciseNotes(
+export async function saveExerciseNotes(
   sessionExerciseId: string,
   notes: string
 ) {
   const viewer = await requireCurrentViewer();
-  const sessionExercise = await prisma.sessionExercise.findFirst({
+  const { count } = await prisma.sessionExercise.updateMany({
     where: {
       id: sessionExerciseId,
       session: { userId: viewer.id, isFinished: false },
     },
+    data: { notes: notes.trim().slice(0, 1000) || null },
   });
 
-  if (!sessionExercise) {
+  if (!count) {
     throw new Error("Exercise entry not found");
   }
-
-  const savedNotes = notes.trim();
-
-  const updated = await prisma.sessionExercise.update({
-    where: { id: sessionExerciseId },
-    data: {
-      notes: savedNotes || null,
-    },
-  });
-
-  revalidatePath("/log");
-  revalidatePath("/history");
-  return updated;
-}
-
-export async function listSessionExercises(sessionId: string) {
-  const viewer = await requireCurrentViewer();
-  await ensureSessionOwned(sessionId, viewer.id);
-
-  const sessionExercises = await prisma.sessionExercise.findMany({
-    where: { sessionId },
-    include: { exercise: true },
-    orderBy: { id: "asc" },
-  });
-
-  return sessionExercises.map(decorateSessionExercise);
-}
-
-export async function listAllExercises() {
-  const viewer = await requireCurrentViewer();
-  await ensureExerciseLibrary();
-
-  const exercises = await prisma.exercise.findMany({
-    where: {
-      OR: [
-        { isLibrary: true },
-        { createdById: viewer.id },
-        { sessions: { some: { session: { userId: viewer.id } } } },
-        { planEntries: { some: { plan: { userId: viewer.id } } } },
-      ],
-    },
-    orderBy: [{ isLibrary: "desc" }, { category: "asc" }, { name: "asc" }],
-  });
-
-  return exercises.map(decorateExercise);
-}
-
-export async function listExercisesForUser() {
-  const viewer = await requireCurrentViewer();
-  const sets = await prisma.setEntry.findMany({
-    where: { session: { userId: viewer.id } },
-    select: { exercise: true },
-    distinct: ["exerciseId"],
-  });
-
-  return sets.map((set) => decorateExercise(set.exercise));
-}
-
-// ─── Plans ─────────────────────────────────────────────────────────────────
-
-export async function listBuiltInPlans() {
-  await ensureExerciseLibrary();
-  return BUILT_IN_PLANS;
-}
-
-export async function listWorkoutPlans() {
-  const viewer = await requireCurrentViewer();
-  await ensureExerciseLibrary();
-
-  const plans = await prisma.workoutPlan.findMany({
-    where: { userId: viewer.id },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      exercises: {
-        orderBy: { sortOrder: "asc" },
-        include: { exercise: true },
-      },
-    },
-  });
-
-  return plans.map((plan) => ({
-    ...plan,
-    exercises: plan.exercises.map((entry) => ({
-      ...entry,
-      exercise: decorateExercise(entry.exercise),
-    })),
-  }));
-}
-
-export async function createWorkoutPlan(name: string, exerciseIds: string[]) {
-  const viewer = await requireCurrentViewer();
-  const normalizedName = normalizeName(name);
-
-  if (!normalizedName) {
-    throw new Error("Plan name cannot be empty");
-  }
-
-  const uniqueExerciseIds = Array.from(
-    new Set(exerciseIds.map(String).filter(Boolean))
-  );
-
-  if (!uniqueExerciseIds.length) {
-    throw new Error("Select at least one exercise for the plan");
-  }
-
-  await ensureExerciseLibrary();
-  await getVisibleExercises(viewer.id, uniqueExerciseIds);
-
-  const plan = await prisma.workoutPlan.upsert({
-    where: {
-      userId_name: {
-        userId: viewer.id,
-        name: normalizedName,
-      },
-    },
-    update: {
-      exercises: {
-        deleteMany: {},
-        create: uniqueExerciseIds.map((exerciseId, index) => ({
-          exerciseId,
-          sortOrder: index,
-        })),
-      },
-    },
-    create: {
-      userId: viewer.id,
-      name: normalizedName,
-      exercises: {
-        create: uniqueExerciseIds.map((exerciseId, index) => ({
-          exerciseId,
-          sortOrder: index,
-        })),
-      },
-    },
-    include: {
-      exercises: {
-        orderBy: { sortOrder: "asc" },
-        include: { exercise: true },
-      },
-    },
-  });
-
-  revalidatePath("/plans");
-  revalidatePath("/dashboard");
-  return {
-    ...plan,
-    exercises: plan.exercises.map((entry) => ({
-      ...entry,
-      exercise: decorateExercise(entry.exercise),
-    })),
-  };
-}
-
-export async function startBuiltInPlan(planSlug: string) {
-  const viewer = await requireCurrentViewer();
-  await ensureExerciseLibrary();
-
-  const plan = findBuiltInPlan(planSlug);
-  if (!plan) {
-    throw new Error("Plan not found");
-  }
-
-  const exercises = await Promise.all(
-    plan.exerciseNames.map((exerciseName) =>
-      getOrCreateExerciseByName(viewer.id, exerciseName)
-    )
-  );
-
-  const session = await getOrCreateActiveSession(viewer.id, plan.name);
-  await addExercisesToSession(
-    session.id,
-    exercises.map((exercise) => exercise.id)
-  );
-
-  revalidateWorkoutViews();
-  return { id: session.id };
-}
-
-export async function startCustomPlan(planId: string) {
-  const viewer = await requireCurrentViewer();
-  const plan = await prisma.workoutPlan.findFirst({
-    where: { id: planId, userId: viewer.id },
-    include: {
-      exercises: {
-        orderBy: { sortOrder: "asc" },
-      },
-    },
-  });
-
-  if (!plan) {
-    throw new Error("Plan not found");
-  }
-
-  const session = await getOrCreateActiveSession(viewer.id, plan.name);
-  await addExercisesToSession(
-    session.id,
-    plan.exercises.map((exercise) => exercise.exerciseId)
-  );
-
-  revalidateWorkoutViews();
-  return { id: session.id };
 }
 
 // ─── Sets ───────────────────────────────────────────────────────────────────
@@ -575,54 +183,153 @@ export async function addSet(
   reps: number
 ) {
   const viewer = await requireCurrentViewer();
-
-  if (reps <= 0) throw new Error("Reps must be greater than 0");
-  if (weight < 0) throw new Error("Weight cannot be negative");
-
-  await ensureActiveSessionOwned(sessionId, viewer.id);
-  await getVisibleExercise(viewer.id, exerciseId);
+  const values = setSchema.parse({ weight, reps });
+  await requireActiveSession(sessionId, viewer.id);
+  await requireVisibleExercises(viewer.id, [exerciseId]);
 
   const lastSet = await prisma.setEntry.findFirst({
     where: { sessionId, exerciseId },
     orderBy: { setNumber: "desc" },
   });
 
-  const setNumber = (lastSet?.setNumber ?? 0) + 1;
-
-  const entry = await prisma.setEntry.create({
-    data: { sessionId, exerciseId, setNumber, reps, weight },
+  return prisma.setEntry.create({
+    data: {
+      ...values,
+      sessionId,
+      exerciseId,
+      setNumber: (lastSet?.setNumber ?? 0) + 1,
+    },
   });
-
-  revalidatePath("/log");
-  return entry;
 }
 
 export async function deleteSet(setId: string) {
   const viewer = await requireCurrentViewer();
-  const setEntry = await prisma.setEntry.findFirst({
-    where: {
-      id: setId,
-      session: { userId: viewer.id, isFinished: false },
-    },
+  const { count } = await prisma.setEntry.deleteMany({
+    where: { id: setId, session: { userId: viewer.id, isFinished: false } },
   });
 
-  if (!setEntry) {
+  if (!count) {
     throw new Error("Set not found");
   }
-
-  await prisma.setEntry.delete({ where: { id: setId } });
-  revalidatePath("/log");
 }
 
-export async function listSetsForSession(sessionId: string) {
-  const viewer = await requireCurrentViewer();
-  await ensureSessionOwned(sessionId, viewer.id);
+// ─── Plans ──────────────────────────────────────────────────────────────────
 
-  return prisma.setEntry.findMany({
-    where: { sessionId },
-    orderBy: [{ exerciseId: "asc" }, { setNumber: "asc" }],
-    include: { exercise: true },
+export async function createWorkoutPlan(formData: FormData) {
+  const viewer = await requireCurrentViewer();
+  const name = normalizeExerciseName(String(formData.get("name") ?? ""));
+  const exerciseIds = Array.from(
+    new Set(formData.getAll("exerciseIds").map(String).filter(Boolean))
+  );
+
+  if (!name || name.length > 60 || !exerciseIds.length) {
+    redirect("/plans?error=incomplete#new-plan");
+  }
+
+  await requireVisibleExercises(viewer.id, exerciseIds);
+
+  const entries = exerciseIds.map((exerciseId, sortOrder) => ({
+    exerciseId,
+    sortOrder,
+  }));
+
+  await prisma.workoutPlan.upsert({
+    where: { userId_name: { userId: viewer.id, name } },
+    update: { exercises: { deleteMany: {}, create: entries } },
+    create: { userId: viewer.id, name, exercises: { create: entries } },
   });
+
+  revalidateWorkoutViews();
+  redirect("/plans");
+}
+
+export async function deleteWorkoutPlan(formData: FormData) {
+  const viewer = await requireCurrentViewer();
+  await prisma.workoutPlan.deleteMany({
+    where: { id: String(formData.get("planId") ?? ""), userId: viewer.id },
+  });
+  revalidateWorkoutViews();
+}
+
+async function resolvePlan(userId: string, slug: string, planId: string) {
+  const builtIn = slug ? findBuiltInPlan(slug) : undefined;
+
+  if (builtIn) {
+    await ensureExerciseLibrary();
+    const keys = builtIn.exerciseNames.map(getLibraryExerciseLookupKey);
+    const exercises = await prisma.exercise.findMany({
+      where: { lookupKey: { in: keys } },
+    });
+    const idByKey = new Map(exercises.map((item) => [item.lookupKey, item.id]));
+
+    return {
+      name: builtIn.name,
+      exerciseIds: keys.map((key) => idByKey.get(key)!),
+    };
+  }
+
+  const plan = await prisma.workoutPlan.findFirst({
+    where: { id: planId, userId },
+    include: { exercises: { orderBy: { sortOrder: "asc" } } },
+  });
+
+  if (!plan) {
+    throw new Error("Plan not found");
+  }
+
+  return {
+    name: plan.name,
+    exerciseIds: plan.exercises.map((entry) => entry.exerciseId),
+  };
+}
+
+/**
+ * Starts a built-in (`slug`) or custom (`planId`) plan. If a workout with
+ * exercises is already open, the user chooses whether to add to it or replace
+ * it, rather than having the two silently merged.
+ */
+export async function startPlan(formData: FormData) {
+  const viewer = await requireCurrentViewer();
+  const slug = String(formData.get("slug") ?? "");
+  const planId = String(formData.get("planId") ?? "");
+  const onConflict = String(formData.get("onConflict") ?? "");
+
+  const plan = await resolvePlan(viewer.id, slug, planId);
+  const active = await findActiveSession(viewer.id);
+  const hasConflict = Boolean(active && active._count.exercises > 0);
+
+  if (hasConflict && onConflict !== "add" && onConflict !== "replace") {
+    const query = new URLSearchParams(slug ? { slug } : { planId });
+    redirect(`/plans/start?${query}`);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    let sessionId = active?.id;
+
+    if (active && (!hasConflict || onConflict === "replace")) {
+      await tx.workoutSession.delete({ where: { id: active.id } });
+      sessionId = undefined;
+    }
+
+    if (!sessionId) {
+      const created = await tx.workoutSession.create({
+        data: { userId: viewer.id, name: plan.name },
+      });
+      sessionId = created.id;
+    }
+
+    // One ordered insert keeps the plan's exercise order.
+    await tx.sessionExercise.createMany({
+      data: plan.exerciseIds.map((exerciseId) => ({
+        sessionId: sessionId!,
+        exerciseId,
+      })),
+      skipDuplicates: true,
+    });
+  });
+
+  revalidateWorkoutViews();
+  redirect("/log");
 }
 
 // ─── Progress ───────────────────────────────────────────────────────────────
@@ -630,65 +337,19 @@ export async function listSetsForSession(sessionId: string) {
 export async function getProgressForExercise(exerciseId: string) {
   const viewer = await requireCurrentViewer();
   const sets = await prisma.setEntry.findMany({
-    where: {
-      exerciseId,
-      session: { userId: viewer.id, isFinished: true },
+    where: { exerciseId, session: { userId: viewer.id, isFinished: true } },
+    orderBy: [{ session: { date: "asc" } }, { setNumber: "asc" }],
+    select: {
+      id: true,
+      sessionId: true,
+      weight: true,
+      reps: true,
+      session: { select: { date: true } },
     },
-    orderBy: { createdAt: "asc" },
-    include: { session: { select: { date: true } } },
   });
 
-  if (!sets.length) {
-    return { sets: [], bestSet: null, bestE1RM: null, bestE1RM30: null };
-  }
-
-  const withE1RM = sets.map((set) => ({
-    ...set,
-    e1rm: set.weight * (1 + set.reps / 30),
-  }));
-
-  const bestSet = withE1RM.reduce((best, current) =>
-    current.weight > best.weight ? current : best
+  return summarizeProgress(
+    sets.map(({ session, ...set }) => ({ ...set, date: session.date })),
+    new Date()
   );
-  const bestE1RM = withE1RM.reduce((best, current) =>
-    current.e1rm > best.e1rm ? current : best
-  );
-
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - 30);
-  const recent = withE1RM.filter((set) => set.session.date >= cutoff);
-  const bestE1RM30 = recent.length
-    ? recent.reduce((best, current) =>
-        current.e1rm > best.e1rm ? current : best
-      )
-    : null;
-
-  return { sets: withE1RM, bestSet, bestE1RM, bestE1RM30 };
-}
-
-// ─── Home stats ─────────────────────────────────────────────────────────────
-
-export async function getHomeStats() {
-  const viewer = await requireCurrentViewer();
-  const now = new Date();
-  const startOfWeek = new Date(now);
-  startOfWeek.setDate(now.getDate() - now.getDay());
-  startOfWeek.setHours(0, 0, 0, 0);
-
-  const [activeSession, lastFinished, weekCount] = await Promise.all([
-    getActiveSessionForUser(viewer.id),
-    prisma.workoutSession.findFirst({
-      where: { userId: viewer.id, isFinished: true },
-      orderBy: { date: "desc" },
-    }),
-    prisma.workoutSession.count({
-      where: {
-        userId: viewer.id,
-        isFinished: true,
-        date: { gte: startOfWeek },
-      },
-    }),
-  ]);
-
-  return { activeSession, lastFinished, weekCount };
 }

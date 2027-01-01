@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { createGuest } from "@/lib/demo-account";
 import { prisma } from "@/lib/prisma";
 import { authConfig } from "./auth.config";
 
@@ -57,14 +58,11 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
       id: "guest",
       name: "Guest",
       credentials: {
-        token: { label: "Token", type: "text" },
+        mode: { label: "Mode", type: "text" },
       },
-      async authorize() {
-        const guest = await prisma.user.create({
-          data: {
-            name: "Guest User",
-            isGuest: true,
-          },
+      async authorize(credentials) {
+        const guest = await createGuest({
+          withSampleData: credentials?.mode === "demo",
         });
 
         return {
