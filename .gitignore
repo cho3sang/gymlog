@@ -8,3 +8,6 @@ npm-debug.log*
 mnt/user-data
 .vercel
 .env*.local
+*.tsbuildinfo
+playwright-report
+test-results
